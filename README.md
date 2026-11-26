@@ -10,6 +10,7 @@ The application also provides interactive data tables, visualizations, and natur
 <img width="1938" height="2840" alt="mermaid-diagram" src="https://github.com/user-attachments/assets/b5131f4d-fb5b-4ca4-9f37-c0869aee68d5" />
 
 **2. LangGraph workflow diagram**
+<img width="1742" height="2214" alt="mermaid-diagram (2)" src="https://github.com/user-attachments/assets/4ad0858f-6d23-40b0-b24a-e713b1b0ec77" />
 
 
 ## Overview
