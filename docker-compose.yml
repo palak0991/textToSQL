@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./db/init_readonly.sql:/docker-entrypoint-initdb.d/init_readonly.sql:ro
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

@@ -1,0 +1,42 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# SQLite Databases & data files
+*.db
+*.sqlite
+*.sqlite3
+shop.db
+evals/eval.db
+
+# Knowledge base cache and user-saved examples
+knowledge/.cache/
+knowledge/user_examples.json
+
+# Evaluation results and artifacts
+evals/results/
+
+# Testing and coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE and OS files
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

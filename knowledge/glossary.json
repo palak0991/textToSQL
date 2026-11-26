@@ -1,0 +1,88 @@
+[
+  {
+    "term": "revenue",
+    "aliases": [
+      "sales",
+      "income",
+      "turnover",
+      "spend",
+      "spent",
+      "total spend",
+      "gross merchandise value"
+    ],
+    "definition": "SUM(order_items.quantity * order_items.unit_price), joined to orders. Exclude orders with status = 'cancelled' unless the user explicitly asks to include them or asks about cancelled orders. Never use products.price for revenue; unit_price is the price at purchase time."
+  },
+  {
+    "term": "average order value",
+    "aliases": [
+      "AOV",
+      "basket size",
+      "order value"
+    ],
+    "definition": "Revenue per order: first SUM(quantity * unit_price) per order (GROUP BY orders.id), then AVG over those order totals. Exclude cancelled orders unless told otherwise."
+  },
+  {
+    "term": "cancellation rate",
+    "aliases": [
+      "cancelled share",
+      "cancellation percentage",
+      "percent cancelled",
+      "cancellations"
+    ],
+    "definition": "Cancelled orders divided by all orders, as a percentage (cancelled means orders.status = 'cancelled'). Compute it at order level, not order-item level."
+  },
+  {
+    "term": "active customer",
+    "aliases": [
+      "active customers",
+      "active users",
+      "active buyers"
+    ],
+    "definition": "A customer with at least one non-cancelled order. When a period is given, filter on orders.order_date."
+  },
+  {
+    "term": "repeat customer",
+    "aliases": [
+      "returning customer",
+      "repeat buyer",
+      "loyal customer",
+      "repeat purchase"
+    ],
+    "definition": "A customer who has placed 2 or more non-cancelled orders."
+  },
+  {
+    "term": "units sold",
+    "aliases": [
+      "quantity sold",
+      "items sold",
+      "volume",
+      "units"
+    ],
+    "definition": "SUM(order_items.quantity), excluding cancelled orders unless told otherwise."
+  },
+  {
+    "term": "order status",
+    "aliases": [
+      "status",
+      "fulfilled",
+      "completed",
+      "delivered orders",
+      "shipped",
+      "pending",
+      "open orders"
+    ],
+    "definition": "orders.status is one of: delivered, shipped, pending, cancelled. 'Completed' or 'fulfilled' orders mean status = 'delivered'. 'Open' orders are shipped or pending."
+  },
+  {
+    "term": "top customers",
+    "aliases": [
+      "best customers",
+      "biggest customers",
+      "highest spending customer",
+      "top spenders",
+      "customer lifetime value",
+      "CLV"
+    ],
+    "definition": "Rank customers by total spend, which is revenue as defined above (non-cancelled orders). Group by customers.id because names are not unique, and show id and name."
+  }
+]

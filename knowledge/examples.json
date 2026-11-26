@@ -1,0 +1,90 @@
+[
+  {
+    "question": "How many orders were delivered?",
+    "sql": "SELECT COUNT(*) AS delivered_orders FROM orders WHERE status = 'delivered'"
+  },
+  {
+    "question": "Which city has the most customers?",
+    "sql": "SELECT city, COUNT(*) AS customers FROM customers GROUP BY city ORDER BY customers DESC LIMIT 1"
+  },
+  {
+    "question": "What are the 3 cheapest products? Show name and price.",
+    "sql": "SELECT name, price FROM products ORDER BY price ASC LIMIT 3"
+  },
+  {
+    "question": "What was the total revenue in June 2025?",
+    "sql": "SELECT SUM(oi.quantity * oi.unit_price) AS revenue FROM orders o JOIN order_items oi ON oi.order_id = o.id WHERE o.status <> 'cancelled' AND o.order_date >= '2025-06-01' AND o.order_date < '2025-07-01'"
+  },
+  {
+    "question": "How many orders has each customer from Germany placed? Show customer id and order count.",
+    "sql": "SELECT c.id, COUNT(o.id) AS orders FROM customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE c.country = 'Germany' GROUP BY c.id"
+  },
+  {
+    "question": "Which products have never been ordered?",
+    "sql": "SELECT p.id, p.name FROM products p LEFT JOIN order_items oi ON oi.product_id = p.id WHERE oi.id IS NULL"
+  },
+  {
+    "question": "Which customers signed up in the last quarter of 2024?",
+    "sql": "SELECT id, name, signup_date FROM customers WHERE signup_date >= '2024-10-01' AND signup_date < '2025-01-01'"
+  },
+  {
+    "question": "Show the highest price in each product category.",
+    "sql": "SELECT category, MAX(price) AS max_price FROM products GROUP BY category"
+  },
+  {
+    "question": "List products by stock level, lowest first.",
+    "sql": "SELECT name, stock FROM products ORDER BY stock ASC"
+  },
+  {
+    "question": "Top 3 product categories by units sold, excluding cancelled orders.",
+    "sql": "SELECT p.category, SUM(oi.quantity) AS units FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status <> 'cancelled' GROUP BY p.category ORDER BY units DESC LIMIT 3"
+  },
+  {
+    "question": "What is the average number of orders per customer who has ordered?",
+    "sql": "SELECT ROUND(1.0 * COUNT(*) / COUNT(DISTINCT customer_id), 2) AS avg_orders_per_customer FROM orders"
+  },
+  {
+    "question": "Which customers have only cancelled orders?",
+    "sql": "SELECT customer_id FROM orders GROUP BY customer_id HAVING SUM(CASE WHEN status <> 'cancelled' THEN 1 ELSE 0 END) = 0"
+  },
+  {
+    "question": "Show revenue for each order status.",
+    "sql": "SELECT o.status, SUM(oi.quantity * oi.unit_price) AS revenue FROM orders o JOIN order_items oi ON oi.order_id = o.id GROUP BY o.status"
+  },
+  {
+    "question": "What share of revenue comes from the Electronics category? Percentage with 1 decimal, excluding cancelled orders.",
+    "sql": "SELECT ROUND(100.0 * SUM(CASE WHEN p.category = 'Electronics' THEN oi.quantity * oi.unit_price ELSE 0 END) / SUM(oi.quantity * oi.unit_price), 1) AS electronics_share_pct FROM orders o JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE o.status <> 'cancelled'"
+  },
+  {
+    "question": "How many new customers signed up in each month of 2025?",
+    "sql": "SELECT SUBSTR(CAST(signup_date AS TEXT), 1, 7) AS month, COUNT(*) AS new_customers FROM customers WHERE signup_date >= '2025-01-01' AND signup_date < '2026-01-01' GROUP BY 1 ORDER BY 1"
+  },
+  {
+    "question": "Who is the highest-spending customer in each city, excluding cancelled orders?",
+    "sql": "WITH s AS (SELECT c.city, c.id AS customer_id, c.name, SUM(oi.quantity * oi.unit_price) AS spend FROM customers c JOIN orders o ON o.customer_id = c.id JOIN order_items oi ON oi.order_id = o.id WHERE o.status <> 'cancelled' GROUP BY c.city, c.id, c.name), r AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY city ORDER BY spend DESC) AS rn FROM s) SELECT city, customer_id, name, spend FROM r WHERE rn = 1"
+  },
+  {
+    "question": "Show the number of orders per month in 2025 and the change from the previous month.",
+    "sql": "WITH m AS (SELECT SUBSTR(CAST(order_date AS TEXT), 1, 7) AS month, COUNT(*) AS n FROM orders WHERE order_date >= '2025-01-01' AND order_date < '2026-01-01' GROUP BY 1) SELECT month, n, n - LAG(n) OVER (ORDER BY month) AS change FROM m"
+  },
+  {
+    "question": "Show the five most recent orders with the customer name.",
+    "sql": "SELECT o.id, c.name, o.order_date, o.status FROM orders o JOIN customers c ON c.id = o.customer_id ORDER BY o.order_date DESC, o.id DESC LIMIT 5"
+  },
+  {
+    "question": "How many customers have placed at least 3 orders?",
+    "sql": "SELECT COUNT(*) AS customers FROM (SELECT customer_id FROM orders GROUP BY customer_id HAVING COUNT(*) >= 3) t"
+  },
+  {
+    "question": "What is the running total of orders by month in 2025?",
+    "sql": "WITH m AS (SELECT SUBSTR(CAST(order_date AS TEXT), 1, 7) AS month, COUNT(*) AS n FROM orders WHERE order_date >= '2025-01-01' AND order_date < '2026-01-01' GROUP BY 1) SELECT month, SUM(n) OVER (ORDER BY month) AS cumulative_orders FROM m"
+  },
+  {
+    "question": "Average revenue per order in each country, excluding cancelled orders.",
+    "sql": "WITH t AS (SELECT c.country, o.id AS order_id, SUM(oi.quantity * oi.unit_price) AS order_total FROM customers c JOIN orders o ON o.customer_id = c.id JOIN order_items oi ON oi.order_id = o.id WHERE o.status <> 'cancelled' GROUP BY c.country, o.id) SELECT country, ROUND(AVG(order_total), 2) AS avg_order_value FROM t GROUP BY country"
+  },
+  {
+    "question": "Which product category brings in the most revenue from customers in India, excluding cancelled orders?",
+    "sql": "SELECT p.category, SUM(oi.quantity * oi.unit_price) AS revenue FROM customers c JOIN orders o ON o.customer_id = c.id JOIN order_items oi ON oi.order_id = o.id JOIN products p ON p.id = oi.product_id WHERE c.country = 'India' AND o.status <> 'cancelled' GROUP BY p.category ORDER BY revenue DESC LIMIT 1"
+  }
+]
