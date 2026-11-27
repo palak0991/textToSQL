@@ -3,6 +3,7 @@ read-only execution -> self-correction on DB errors."""
 from __future__ import annotations
 
 import datetime as dt
+import os
 import time
 from dataclasses import dataclass, field
 
@@ -51,6 +52,35 @@ DIALECT_HINTS = {
               "grouping, and date('now', '-6 months') for relative dates.",
 }
 
+DEFAULT_MODELS = {
+    "anthropic": "claude-3-5-sonnet-20241022",
+    "google_genai": "gemini-2.0-flash",
+    "openai": "gpt-4o-mini",
+}
+
+
+def resolve_model(provider: str, model: str) -> str:
+    p = (provider or "anthropic").lower()
+    m = (model or "").strip()
+    if p == "anthropic" and m in ("claude-sonnet-5-5", "claude-3-5-sonnet", ""):
+        return "claude-3-5-sonnet-20241022"
+    if p == "google_genai" and m in ("gemini-3.8-flash", "gemini-flash", ""):
+        return "gemini-2.0-flash"
+    if p == "openai" and m in ("gpt-4o", ""):
+        return "gpt-4o-mini"
+    return m or DEFAULT_MODELS.get(p, m)
+
+
+def get_api_key_for_provider(provider: str) -> str:
+    p = (provider or "").lower()
+    if p == "anthropic":
+        return os.getenv("ANTHROPIC_API_KEY", "").strip()
+    if p == "google_genai":
+        return (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY", "")).strip()
+    if p == "openai":
+        return os.getenv("OPENAI_API_KEY", "").strip()
+    return ""
+
 
 def build_llm(settings: Settings):
     from langchain.chat_models import init_chat_model  # lazy: keeps tests light
@@ -58,13 +88,18 @@ def build_llm(settings: Settings):
     kwargs = {}
     if settings.temperature is not None:
         kwargs["temperature"] = settings.temperature
-    return init_chat_model(settings.llm_model, model_provider=settings.llm_provider, **kwargs)
+    resolved = resolve_model(settings.llm_provider, settings.llm_model)
+    key = get_api_key_for_provider(settings.llm_provider)
+    if key:
+        kwargs["api_key"] = key
+    return init_chat_model(resolved, model_provider=settings.llm_provider, **kwargs)
 
 
 class Text2SQL:
     def __init__(self, db: Database, settings: Settings, llm=None, mode: str | None = None,
                  as_of: dt.date | None = None, retriever: Retriever | None = None):
         self.db = db
+        self.provider = settings.llm_provider
         self.max_retries = settings.max_retries
         self.max_rows = settings.max_rows
         self.mode = mode or settings.pipeline_mode  # "graph" | "loop"
@@ -172,7 +207,11 @@ RULES
         messages = self._messages(question, history or [], ctx)
         last_error = ""
         for attempt in range(1, self.max_retries + 2):
-            resp = self.sql_llm.invoke(messages)
+            try:
+                resp = self.sql_llm.invoke(messages)
+            except Exception as e:
+                return QueryResult(question, "error", error=str(e), attempts=attempt,
+                                   elapsed_s=time.time() - t0, retrieved=ctx)
             if resp is None:
                 last_error = "The model returned an unparseable response."
                 continue
@@ -198,7 +237,7 @@ RULES
                              HumanMessage(content=f"That query failed with this database error:\n"
                                                   f"{last_error}\nFix the query and try again.")]
         return QueryResult(question, "error", error=last_error, attempts=self.max_retries + 1,
-                           elapsed_s=time.time() - t0, retrieved=ctx)
+                            elapsed_s=time.time() - t0, retrieved=ctx)
 
     def summarize(self, result: QueryResult) -> str:
         """Optional one-or-two-sentence natural-language answer from the first rows."""

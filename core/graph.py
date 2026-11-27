@@ -37,7 +37,7 @@ class GraphState(TypedDict, total=False):
     safe_sql: str           # validated, LIMIT-capped SQL
     explanation: str
     df: Any                 # pandas DataFrame on success
-    status: str             # generated|refused|parse_error|blocked|validated|db_error|ok
+    status: str             # generated|refused|parse_error|blocked|validated|db_error|ok|llm_error
     error: str
     trace: list             # node names visited, for debugging / the UI
 
@@ -52,9 +52,15 @@ def build_graph(sql_llm, db, max_rows: int, max_retries: int,
                 "trace": state.get("trace", []) + ["retrieve"]}
 
     def generate(state: GraphState) -> dict:
-        resp = sql_llm.invoke(state["messages"])
         base = {"attempts": state.get("attempts", 0) + 1,
                 "trace": state.get("trace", []) + ["generate"]}
+        try:
+            resp = sql_llm.invoke(state["messages"])
+        except Exception as e:
+            err_msg = str(e)
+            if "Bearer" in err_msg or "api_key" in err_msg.lower() or "auth" in err_msg.lower():
+                err_msg = f"LLM API Authentication / Connection Error ({type(e).__name__}): Please verify your API key and provider configuration. ({e})"
+            return {**base, "status": "llm_error", "sql": "", "error": err_msg}
         if resp is None:
             return {**base, "status": "parse_error", "sql": "",
                     "error": "The model returned an unparseable response."}
@@ -94,7 +100,7 @@ def build_graph(sql_llm, db, max_rows: int, max_retries: int,
 
     # ---------------- routing ----------------
     def after_generate(state: GraphState) -> str:
-        if state["status"] == "refused":
+        if state["status"] in ("refused", "llm_error"):
             return END
         if state["status"] == "parse_error":
             return "repair" if state["attempts"] <= max_retries else END

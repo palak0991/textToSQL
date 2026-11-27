@@ -1,6 +1,9 @@
+import dataclasses
+import hashlib
+import os
 import streamlit as st
 
-from core.chain import QueryResult, Text2SQL
+from core.chain import QueryResult, Text2SQL, get_api_key_for_provider
 from core.config import get_settings
 from core.db import Database
 from core.viz import suggest_chart
@@ -15,8 +18,8 @@ SAMPLES = [
 ]
 
 
-@st.cache_resource(show_spinner="Connecting...")
-def get_services():
+@st.cache_resource(show_spinner="Connecting to database...")
+def get_db():
     s = get_settings()
     db = Database(s.database_url, s.schema, s.max_rows, s.statement_timeout_ms)
     # Auto-seed demo SQLite database if empty (e.g. fresh cloud deployment)
@@ -25,27 +28,88 @@ def get_services():
         seed(s.seed_database_url)
         db._schema_text = None
     db.describe_schema()
-    return s, db, Text2SQL(db, s)
+    return s, db
 
 
 try:
-    settings, db, engine = get_services()
-except Exception as e:  # missing API key, DB down, no tables ...
+    base_settings, db = get_db()
+except Exception as e:
     st.error(f"Startup failed: {e}")
-    st.info("Check your .env or Streamlit Secrets (API key, LLM_PROVIDER, DATABASE_URL).")
+    st.info("Check your DATABASE_URL and database connectivity.")
     st.stop()
 
-if "messages" not in st.session_state:
-    st.session_state.messages = []
+
+@st.cache_resource(show_spinner="Initializing AI Engine...")
+def get_engine(provider: str, model: str, key_hash: str):
+    s = get_settings()
+    custom_settings = dataclasses.replace(
+        s,
+        llm_provider=provider,
+        llm_model=model,
+    )
+    return custom_settings, Text2SQL(db, custom_settings)
+
 
 # ---------------- sidebar ----------------
 with st.sidebar:
     st.title("🗄️ Text-to-SQL")
+
+    providers = ["google_genai", "anthropic", "openai"]
+    default_p_idx = providers.index(base_settings.llm_provider) if base_settings.llm_provider in providers else 1
+
+    with st.expander("⚙️ LLM & API Key Configuration", expanded=not bool(get_api_key_for_provider(base_settings.llm_provider))):
+        selected_provider = st.selectbox(
+            "Provider",
+            providers,
+            index=default_p_idx,
+            format_func=lambda x: {
+                "google_genai": "Google Gemini (Free tier available)",
+                "anthropic": "Anthropic Claude",
+                "openai": "OpenAI"
+            }.get(x, x),
+            key="llm_provider_select"
+        )
+
+        model_options = {
+            "google_genai": ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"],
+            "anthropic": ["claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022", "claude-3-7-sonnet-20250219"],
+            "openai": ["gpt-4o-mini", "gpt-4o"],
+        }
+        current_models = model_options.get(selected_provider, [base_settings.llm_model])
+        default_m_idx = 0
+        if base_settings.llm_model in current_models:
+            default_m_idx = current_models.index(base_settings.llm_model)
+
+        selected_model = st.selectbox("Model", current_models, index=default_m_idx, key="llm_model_select")
+
+        existing_key = get_api_key_for_provider(selected_provider)
+        key_input = st.text_input(
+            "API Key" + (" (Loaded from secrets/env ✓)" if existing_key else " (Required)"),
+            value=existing_key if existing_key else "",
+            type="password",
+            help="Enter your API key. Keys entered here persist for your session only.",
+            key="llm_key_input"
+        )
+        if key_input and key_input.strip() != existing_key:
+            env_var = {"anthropic": "ANTHROPIC_API_KEY", "google_genai": "GOOGLE_API_KEY", "openai": "OPENAI_API_KEY"}[selected_provider]
+            os.environ[env_var] = key_input.strip()
+            st.rerun()
+
+    active_key = get_api_key_for_provider(selected_provider)
+    key_hash = hashlib.sha256(active_key.encode()).hexdigest()[:8] if active_key else "none"
+
+    try:
+        settings, engine = get_engine(selected_provider, selected_model, key_hash)
+    except Exception as e:
+        st.error(f"Engine initialization failed: {e}")
+        st.stop()
+
     st.caption(f"Model: `{settings.llm_provider}:{settings.llm_model}`  \n"
                f"DB: `{db.dialect}` · pipeline: `{engine.mode}`  \n"
                f"RAG: `{engine.retriever.backend if engine.retriever else 'off'}`")
     if engine.retriever and engine.retriever.fallback_reason:
         st.warning(f"Embedding fallback to local TF-IDF: {engine.retriever.fallback_reason}")
+
     summarize = st.toggle("Write a short answer too", value=True,
                           help="Costs one extra LLM call per question.")
     st.markdown("**Try asking**")
@@ -109,6 +173,18 @@ def render(r: QueryResult, idx: int):
         st.caption(r.error)
 
 
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+# Show a friendly alert if no API key is configured yet
+if not active_key and not engine.chat is None:
+    key_env = {"anthropic": "ANTHROPIC_API_KEY", "google_genai": "GOOGLE_API_KEY", "openai": "OPENAI_API_KEY"}.get(selected_provider, "API_KEY")
+    st.warning(
+        f"⚠️ **API Key Required:** No API key found for **{selected_provider}**. "
+        f"Please enter your key in the sidebar under **⚙️ LLM & API Key Configuration** "
+        f"or add `{key_env}` to your Streamlit Secrets."
+    )
+
 for i, m in enumerate(st.session_state.messages):
     with st.chat_message(m["role"]):
         if m["role"] == "user":
@@ -126,11 +202,26 @@ if prompt:
                if m["role"] == "assistant" and m["result"].status == "ok"]
     with st.chat_message("assistant"):
         with st.spinner("Thinking..."):
-            result = engine.ask(prompt, history)
-            if summarize and result.status == "ok":
-                try:
-                    result.summary = engine.summarize(result)
-                except Exception:
-                    pass
+            try:
+                result = engine.ask(prompt, history)
+                if summarize and result.status == "ok":
+                    try:
+                        result.summary = engine.summarize(result)
+                    except Exception:
+                        pass
+            except Exception as e:
+                err_msg = str(e)
+                if "Bearer" in err_msg or "api_key" in err_msg.lower() or "auth" in err_msg.lower():
+                    err_msg = (
+                        "API Authentication / Connection Error: Could not connect to the LLM.\n\n"
+                        "Please verify your API key in the sidebar under **⚙️ LLM & API Key Configuration** "
+                        "or in Streamlit Secrets."
+                    )
+                result = QueryResult(
+                    question=prompt,
+                    status="error",
+                    error=err_msg,
+                    trace=["error"]
+                )
         st.session_state.messages.append({"role": "assistant", "result": result})
         render(result, len(st.session_state.messages) - 1)
