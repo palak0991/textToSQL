@@ -71,7 +71,7 @@ with st.sidebar:
         )
 
         model_options = {
-            "google_genai": ["gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-pro"],
+            "google_genai": ["gemini-flash-lite-latest", "gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash"],
             "anthropic": ["claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022", "claude-3-7-sonnet-20250219"],
             "openai": ["gpt-4o-mini", "gpt-4o"],
         }

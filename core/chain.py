@@ -54,7 +54,7 @@ DIALECT_HINTS = {
 
 DEFAULT_MODELS = {
     "anthropic": "claude-3-5-sonnet-20241022",
-    "google_genai": "gemini-3.8-flash",
+    "google_genai": "gemini-flash-lite-latest",
     "openai": "gpt-4o-mini",
 }
 
@@ -65,7 +65,7 @@ def resolve_model(provider: str, model: str) -> str:
     if p == "anthropic" and m in ("claude-sonnet-5-5", "claude-3-5-sonnet", ""):
         return "claude-3-5-sonnet-20241022"
     if p == "google_genai" and m in ("gemini-2.0-flash", "gemini-1.5-flash", ""):
-        return "gemini-3.8-flash"
+        return "gemini-flash-lite-latest"
     if p == "openai" and m in ("gpt-4o", ""):
         return "gpt-4o-mini"
     return m or DEFAULT_MODELS.get(p, m)
