@@ -5,6 +5,16 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Synchronize Streamlit Secrets to os.environ if running on Streamlit Cloud
+try:
+    import streamlit as st
+    if hasattr(st, "secrets"):
+        for k, v in st.secrets.items():
+            if isinstance(v, (str, int, float, bool)) and k not in os.environ:
+                os.environ[k] = str(v)
+except Exception:
+    pass
+
 
 @dataclass(frozen=True)
 class Settings:

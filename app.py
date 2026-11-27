@@ -19,6 +19,11 @@ SAMPLES = [
 def get_services():
     s = get_settings()
     db = Database(s.database_url, s.schema, s.max_rows, s.statement_timeout_ms)
+    # Auto-seed demo SQLite database if empty (e.g. fresh cloud deployment)
+    if db.dialect == "sqlite" and not db.table_names():
+        from seed import seed
+        seed(s.seed_database_url)
+        db._schema_text = None
     db.describe_schema()
     return s, db, Text2SQL(db, s)
 
@@ -27,7 +32,7 @@ try:
     settings, db, engine = get_services()
 except Exception as e:  # missing API key, DB down, no tables ...
     st.error(f"Startup failed: {e}")
-    st.info("Check your .env (API key, DATABASE_URL) and run `python seed.py` for demo data.")
+    st.info("Check your .env or Streamlit Secrets (API key, LLM_PROVIDER, DATABASE_URL).")
     st.stop()
 
 if "messages" not in st.session_state:
