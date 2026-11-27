@@ -55,7 +55,7 @@ with st.sidebar:
     st.title("🗄️ Text-to-SQL")
 
     providers = ["google_genai", "anthropic", "openai"]
-    default_p_idx = providers.index(base_settings.llm_provider) if base_settings.llm_provider in providers else 1
+    default_p_idx = providers.index(base_settings.llm_provider) if base_settings.llm_provider in providers else 0
 
     with st.expander("⚙️ LLM & API Key Configuration", expanded=not bool(get_api_key_for_provider(base_settings.llm_provider))):
         selected_provider = st.selectbox(
@@ -71,7 +71,7 @@ with st.sidebar:
         )
 
         model_options = {
-            "google_genai": ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-pro"],
+            "google_genai": ["gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-pro"],
             "anthropic": ["claude-3-5-sonnet-20241022", "claude-3-5-haiku-20241022", "claude-3-7-sonnet-20250219"],
             "openai": ["gpt-4o-mini", "gpt-4o"],
         }
